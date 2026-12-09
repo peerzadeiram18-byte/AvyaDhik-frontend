@@ -27,17 +27,34 @@ const legalLinks = [
   { label: 'Disclaimer', to: '/disclaimer' },
 ];
 
-// Same details as the Contact page. Add `href` ('tel:...' or 'mailto:...')
-// to turn an entry into a link. The address is still a placeholder until the
-// client supplies it (an empty `value` shows "to be added").
+const OFFICE_ADDRESS =
+  'Shop no. 13, Moreshwar Bldg, Near Alaknanda Bldg, Rawalpada, Dahisar East, Mumbai, Maharashtra 400068';
+
+// Opens Google Maps (or the Maps app on phones) searching for the address.
+// For an exact pin, open the shop in Google Maps, click Share, copy the link
+// and paste it here instead.
+const OFFICE_MAP_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+  OFFICE_ADDRESS
+)}`;
+
+// Same details as the Contact page. Add `href` ('tel:...', 'mailto:...' or an
+// https link) to turn an entry into a link. An empty `value` shows "to be added".
+// `ariaLabel` is optional and replaces the link text for screen readers.
 const contactDetails = [
-  { label: 'Office address', value: '', href: '' },
-  { label: 'Phone', value: '+91 98765 43210', href: 'tel:+919876543210' },
+  {
+    label: 'Office address',
+    value: OFFICE_ADDRESS,
+    href: OFFICE_MAP_URL,
+    ariaLabel: `${OFFICE_ADDRESS} (opens in Google Maps in a new tab)`,
+  },
+  { label: 'Phone', value: '+91 91521 29733', href: 'tel:+919152129733' },
+  // { label: 'Phone', value: '+91 98765 43210', href: 'tel:+919876543210' }, // old number (disabled)
   { label: 'Email', value: 'connect@avyadhik.com', href: 'mailto:connect@avyadhik.com' },
 ];
 
 // Social icons (inline SVG, so no extra dependency). Set `href` to the real
-// profile URL later; while it is empty the icons do not navigate anywhere.
+// profile URL later. While `href` is empty the icon is shown as a plain,
+// non-interactive badge (not a link, not a tab stop).
 const socialLinks = [
   {
     label: 'Instagram',
@@ -83,6 +100,25 @@ function FooterLinks({ items, className }) {
   );
 }
 
+function SocialIcon({ icon }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {icon}
+    </svg>
+  );
+}
+
 function scrollToTop() {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -91,9 +127,13 @@ function scrollToTop() {
   if (heading) {
     heading.setAttribute('tabindex', '-1');
     heading.focus({ preventScroll: true });
+    // Remove the temporary tabindex once focus leaves, so we don't leave
+    // a stray focusable <h1> behind in the page.
+    heading.addEventListener('blur', () => heading.removeAttribute('tabindex'), { once: true });
   }
 
-  window.scrollTo({ top: 0, behavior: reduceMotion ? 'instant' : 'smooth' });
+  // 'auto' is the valid value for "no animation" ('instant' is not in the spec).
+  window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
 }
 
 export default function Footer() {
@@ -113,6 +153,7 @@ export default function Footer() {
                 width="64"
                 height="64"
                 loading="lazy"
+                decoding="async"
               />
             </span>
             {SHOW_BRAND_TEXT && (
@@ -132,32 +173,31 @@ export default function Footer() {
               businesses and individuals.
             </p>
 
-            {/* Social icons: placeholders, they do not navigate anywhere yet */}
+            {/* Social icons. Real links once `href` is set; until then they are
+                plain badges, so keyboard and screen-reader users are not sent
+                to a dead "#" link. */}
             <ul className="footer__social" aria-label="Social media">
               {socialLinks.map(({ label, href, icon }) => (
                 <li key={label}>
-                  <a
-                    href={href || '#'}
-                    className="footer__social-link"
-                    aria-label={label}
-                    onClick={href ? undefined : (e) => e.preventDefault()}
-                    {...(href ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="20"
-                      height="20"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                      focusable="false"
+                  {href ? (
+                    <a
+                      href={href}
+                      className="footer__social-link"
+                      aria-label={label}
+                      target="_blank"
+                      rel="noopener noreferrer"
                     >
-                      {icon}
-                    </svg>
-                  </a>
+                      <SocialIcon icon={icon} />
+                    </a>
+                  ) : (
+                    <span
+                      className="footer__social-link footer__social-link--idle"
+                      role="img"
+                      aria-label={label}
+                    >
+                      <SocialIcon icon={icon} />
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -177,23 +217,33 @@ export default function Footer() {
         </nav>
 
         {/* Contact */}
-        <div className="footer__col footer__col--contact">
-          <h3 className="footer__heading">Contact</h3>
+        <section className="footer__col footer__col--contact" aria-labelledby="footer-contact-heading">
+          <h3 className="footer__heading" id="footer-contact-heading">Contact</h3>
           <ul className="footer__contact">
-            {contactDetails.map(({ label, value, href }) => (
+            {contactDetails.map(({ label, value, href, ariaLabel }) => (
               <li key={label}>
-                {label}:{' '}
+                {/* Label sits above the value so long addresses and emails
+                    get the full column width instead of wrapping beside it. */}
+                <span className="footer__contact-label">{label}</span>
                 {href ? (
-                  <a href={href}>
+                  <a
+                    href={href}
+                    aria-label={ariaLabel}
+                    /* Web links (the maps link) open in a new tab;
+                       tel: and mailto: links stay as they are. */
+                    {...(href.startsWith('http')
+                      ? { target: '_blank', rel: 'noopener noreferrer' }
+                      : {})}
+                  >
                     <span>{value}</span>
                   </a>
                 ) : (
-                  value || 'to be added'
+                  <span className="footer__contact-value">{value || 'to be added'}</span>
                 )}
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       </div>
 
       {/* Decorative oversized wordmark */}
